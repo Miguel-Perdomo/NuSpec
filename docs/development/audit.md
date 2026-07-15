@@ -9,11 +9,11 @@ The objective is not only to detect implementation issues, but also to guarantee
 # Audit Status
 
 | Module | Status |
-|--------|--------|
+|----------|--------|
 | Reading | ✅ Reviewed |
-| Fitting | ⏳ Pending |
+| Fitting | ✅ Reviewed |
 | Calibration | ⏳ Pending |
-| Visualization | ⏳ Pending |
+| Visualization | ✅ Reviewed |
 
 ---
 
@@ -48,8 +48,6 @@ from nuspec.reading import catalog
 
 Format-specific readers (such as `_read_mca()`) remain internal implementation details and should not be used directly by users.
 
-This design allows new acquisition formats to be incorporated without changing the public interface.
-
 **Status:** ✅ Adopted
 
 ---
@@ -68,8 +66,6 @@ This includes:
 - docstrings
 - error messages
 
-This convention follows the scientific Python ecosystem and improves long-term maintainability.
-
 **Status:** ✅ Adopted
 
 ---
@@ -78,14 +74,11 @@ This convention follows the scientific Python ecosystem and improves long-term m
 
 A `Spectrum` represents a single experimental measurement.
 
-Only the following attributes are considered mandatory:
+Only `channels` and `counts` are mandatory.
 
-- `channels`
-- `counts`
+All remaining attributes correspond to optional experimental metadata.
 
-All remaining attributes represent optional experimental metadata describing the acquisition conditions.
-
-The `Spectrum` object currently stores metadata such as:
+The current implementation stores:
 
 - source
 - detector
@@ -96,11 +89,9 @@ The `Spectrum` object currently stores metadata such as:
 - gain
 - peaking time (`tp`)
 - flat top width (`ftw`)
-- acquisition times
 - acquisition metadata
+- acquisition times
 - original filename
-
-Additional metadata may be incorporated in future releases without affecting the existing API.
 
 **Status:** ✅ Adopted
 
@@ -108,11 +99,9 @@ Additional metadata may be incorporated in future releases without affecting the
 
 ### Experimental Metadata
 
-Experimental metadata encoded in filenames is considered the authoritative source of information.
+Filename metadata is considered authoritative whenever duplicate information exists inside the acquisition file.
 
-The acquisition file metadata is preserved for completeness, but whenever the same information exists in both sources, the filename takes precedence because it reflects the parameters intentionally chosen by the experimenter.
-
-Future versions may optionally report inconsistencies between both metadata sources.
+The acquisition metadata is nevertheless preserved for traceability.
 
 **Status:** ✅ Adopted
 
@@ -120,15 +109,9 @@ Future versions may optionally report inconsistencies between both metadata sour
 
 ### Filename Convention
 
-NuSpec adopts a standardized filename convention for experimental measurements.
+Experimental metadata is reconstructed automatically from filenames.
 
-The parser reconstructs experimental metadata directly from filenames instead of requiring users to provide metadata manually.
-
-Optional acquisition parameters (such as gain, peaking time or flat top width) are parsed only when present.
-
-Missing optional fields never prevent a spectrum from being imported.
-
-This approach allows the filename convention to evolve over time while preserving backward compatibility.
+Optional metadata fields are parsed only when present, preserving backward compatibility as the filename convention evolves.
 
 **Status:** ✅ Adopted
 
@@ -136,9 +119,7 @@ This approach allows the filename convention to evolve over time while preservin
 
 ### Traceability
 
-Every `Spectrum` stores the original acquisition file path.
-
-This preserves data provenance and facilitates reproducibility, debugging, and future validation.
+Every `Spectrum` stores its original acquisition file path.
 
 **Status:** ✅ Adopted
 
@@ -146,11 +127,9 @@ This preserves data provenance and facilitates reproducibility, debugging, and f
 
 ### Collections of Spectra
 
-`catalog()` returns a standard Python `list` of `Spectrum` objects.
+`catalog()` returns a standard Python list of `Spectrum` objects.
 
-At the current stage of development this is considered sufficient for detector characterization workflows and allows users to leverage Python's native tools such as list comprehensions, `sorted()`, `filter()`, and `next()`.
-
-Introducing a dedicated `Catalog` class has intentionally been postponed until a concrete need arises.
+A dedicated catalog class has intentionally been postponed.
 
 **Status:** ✅ Adopted
 
@@ -158,89 +137,422 @@ Introducing a dedicated `Catalog` class has intentionally been postponed until a
 
 ## Pending Improvements
 
-The following items were identified during the audit but intentionally postponed.
-
-### Filename parser
-
-The parser currently populates an existing `Spectrum` object.
-
-Alternative designs may eventually be explored if filename metadata becomes substantially more complex.
-
-The current implementation remains simple, readable, and fully compatible with the existing architecture.
-
-**Priority:** Low
+- Dedicated metadata class. *(Low)*
+- Automatic metadata validation. *(Medium)*
+- Recursive directory loading. *(Low)*
+- File filtering. *(Low)*
+- Progress reporting. *(Low)*
+- Additional filename metadata. *(Low)*
 
 ---
 
-### Metadata representation
+# Fitting Module
 
-The complete acquisition header is currently stored as a generic dictionary.
+**Audit date:** July 2026
 
-If metadata handling becomes significantly more sophisticated, a dedicated metadata class may eventually replace this dictionary.
+## Overall Assessment
 
-**Priority:** Low
+The fitting module has a single responsibility: estimating analytical model parameters from a selected region of a `Spectrum`.
+
+Its architecture cleanly separates numerical optimization, analytical models, and result containers.
+
+The module is sufficiently modular to support future fitting algorithms and analytical models without changing the public API.
 
 ---
 
-### Automatic metadata validation
+## Decisions
 
-Future versions may compare metadata reconstructed from filenames with metadata stored inside acquisition files and issue warnings when inconsistencies are detected.
+### Public API
 
-No automatic validation is currently performed.
+The public interface currently consists of a single function.
+
+```python
+from nuspec.fitting import fit
+```
+
+The function returns a `FitResult` object containing every quantity produced during the optimization.
+
+**Status:** ✅ Adopted
+
+---
+
+### Separation of Responsibilities
+
+The fitting module is divided into three components.
+
+- `fit.py` performs numerical optimization.
+- `models.py` defines analytical models.
+- `results.py` stores fitting results.
+
+Each module has a single responsibility.
+
+**Status:** ✅ Adopted
+
+---
+
+### Result Representation
+
+Every fit returns a `FitResult`.
+
+A `FitResult` contains:
+
+- original spectrum
+- fitted peaks
+- covariance matrix
+- background parameters
+- statistical uncertainties
+- goodness-of-fit metrics
+- fitted curves
+
+This representation is independent of the analytical model.
+
+**Status:** ✅ Adopted
+
+---
+
+### Analytical Models
+
+Analytical models contain only mathematical expressions.
+
+They perform no optimization and store no results.
+
+This separation allows new peak models to be introduced independently of the fitting algorithms.
+
+**Status:** ✅ Adopted
+
+---
+
+### User-Controlled Fitting
+
+The fitting interval is intentionally selected by the user.
+
+Automatic peak finding is considered a separate problem and is outside the scope of the current implementation.
+
+**Status:** ✅ Adopted
+
+---
+
+## Pending Improvements
+
+### Multi-peak fitting
+
+The current implementation fits a single Gaussian peak.
+
+The architecture already supports extending the module to simultaneous multi-peak fitting.
 
 **Priority:** Medium
 
 ---
 
-### Recursive directory loading
+### Additional analytical models
 
-`catalog()` currently scans only the specified directory.
+Future versions may incorporate:
 
-Recursive traversal of nested experimental folders may be incorporated in a future release.
+- Lorentzian peaks
+- Voigt profiles
+- Detector response functions
+- User-defined analytical models
+
+**Priority:** Medium
+
+---
+
+### Alternative optimizers
+
+Support for optimization methods beyond `scipy.optimize.curve_fit` may eventually be incorporated.
 
 **Priority:** Low
 
 ---
 
-### File filtering
+### Automatic peak detection
 
-Future versions may allow filtering files directly from `catalog()`.
-
-Possible filters include:
-
-- file extension
-- filename pattern
-- glob expressions
-- recursive search
+Automatic identification of fitting regions may eventually be added as an independent component.
 
 **Priority:** Low
 
 ---
 
-### Progress reporting
+---
 
-Loading large collections of spectra could optionally display a progress bar.
+# Visualization Module
 
-This functionality is currently unnecessary for typical detector characterization campaigns.
+**Audit date:** July 2026
+
+## Overall Assessment
+
+The visualization module has a single, well-defined responsibility: generating graphical representations of the scientific objects produced throughout NuSpec.
+
+It performs no numerical calculations, modifies no scientific data, and remains completely independent of the reading, fitting, and calibration modules.
+
+The architecture cleanly separates visualization routines according to the type of object being displayed, providing a simple and extensible interface for producing publication-quality figures.
+
+---
+
+## Decisions
+
+### Public API
+
+The visualization module exposes four independent components.
+
+```python
+from nuspec.visualization.styles import paper_style
+
+from nuspec.visualization.spectra import plot
+
+from nuspec.visualization.fits import plot
+
+from nuspec.visualization.comparison import (
+    overlay,
+    side_by_side,
+    stacked,
+)
+```
+
+Each component is responsible for visualizing a specific scientific object or providing common plotting utilities.
+
+**Status:** ✅ Adopted
+
+---
+
+### Separation of Responsibilities
+
+The visualization module performs no scientific computations.
+
+Plotting functions never:
+
+- read acquisition files;
+- perform fitting;
+- compute calibrations;
+- modify scientific objects.
+
+They simply render existing objects.
+
+**Status:** ✅ Adopted
+
+---
+
+### Object-Oriented Visualization
+
+Visualization functions operate directly on NuSpec objects.
+
+The current implementation supports:
+
+- `Spectrum`
+- `FitResult`
+
+Additional scientific objects may introduce their own visualization modules while preserving the same design philosophy.
+
+**Status:** ✅ Adopted
+
+---
+
+### Uniform Plotting Interface
+
+Different visualization modules expose functions with identical names whenever possible.
+
+For example,
+
+```python
+plot(spec)
+
+plot(result)
+```
+
+The imported module determines how each object is visualized.
+
+This provides a simple, consistent, and predictable public API.
+
+**Status:** ✅ Adopted
+
+---
+
+### Common Plotting Style
+
+A single plotting style is shared across the entire library through `paper_style()`.
+
+This guarantees visual consistency among spectra, fitting results, and future visualization modules.
+
+**Status:** ✅ Adopted
+
+---
+
+## Pending Improvements
+
+### Calibration plots
+
+Dedicated visualization utilities for energy calibration results may be added.
+
+**Priority:** Medium
+
+---
+
+### Residual visualization
+
+Future versions may display fitting residuals as part of fit inspection.
+
+**Priority:** Medium
+
+---
+
+### Interactive figures
+
+Support for interactive plotting backends may eventually be incorporated.
 
 **Priority:** Low
 
 ---
 
-### Extensible filename metadata
+### Figure export utilities
 
-The current parser already supports optional metadata fields.
+Helper functions for exporting publication-quality figures may be added.
 
-Future experimental parameters may be incorporated without redesigning the architecture, including:
+**Priority:** Low
 
-- shaping amplifier
-- temperature
-- detector position
-- source angle
-- collimator
-- filter
-- operator
-- experimental campaign
+---
+
+### Additional visualization themes
+
+Alternative plotting themes may complement the default paper style while preserving a consistent API.
+
+**Priority:** Low
+
+---
+
+---
+
+# Calibration Module
+
+**Audit date:** July 2026
+
+## Overall Assessment
+
+The calibration module has a single responsibility: determining the relationship between detector channel and physical energy.
+
+Its architecture clearly separates numerical optimization, analytical calibration models, reference data, and result containers.
+
+The current implementation supports linear energy calibration and provides a stable foundation for more sophisticated calibration models without requiring changes to the public API.
+
+---
+
+## Decisions
+
+### Public API
+
+The public interface currently consists of two objects.
+
+```python
+from nuspec.calibration import calibrate
+from nuspec.calibration import REFERENCE_ENERGIES
+```
+
+`calibrate()` performs the numerical optimization and returns a `CalibrationResult`.
+
+`REFERENCE_ENERGIES` provides a curated collection of commonly used gamma-ray reference energies.
+
+**Status:** ✅ Adopted
+
+---
+
+### Separation of Responsibilities
+
+The module is divided into four components.
+
+- `calibrate.py` performs numerical optimization.
+- `models.py` defines analytical calibration models.
+- `reference_energies.py` stores bibliographic reference energies.
+- `results.py` stores calibration results and provides conversion utilities.
+
+Each file has a single, well-defined responsibility.
+
+**Status:** ✅ Adopted
+
+---
+
+### Result Representation
+
+Every calibration returns a `CalibrationResult`.
+
+The result stores:
+
+- calibration coefficients
+- parameter uncertainties
+- covariance matrix
+- calibration points
+- fitted calibration curve
+
+It also provides methods for converting:
+
+- channel → energy
+- energy → channel
+- channel widths → energy widths
+- energy widths → channel widths
+
+A calibration can also be applied to a `Spectrum`, producing a calibrated copy without modifying the original measurement.
+
+**Status:** ✅ Adopted
+
+---
+
+### Analytical Models
+
+Analytical calibration models are defined independently from the numerical optimization.
+
+They contain only mathematical expressions and perform no fitting or statistical analysis.
+
+This separation allows new calibration models to be introduced without modifying the fitting algorithm.
+
+**Status:** ✅ Adopted
+
+---
+
+### Reference Energies
+
+Reference gamma-ray energies are stored separately from the calibration algorithm.
+
+The calibration module never attempts to identify peaks automatically.
+
+Selecting the appropriate calibration lines is always the user's responsibility.
+
+This design keeps numerical optimization independent from experimental interpretation.
+
+**Status:** ✅ Adopted
+
+---
+
+## Pending Improvements
+
+### Weighted calibration
+
+Support for weighted least-squares calibration using experimental uncertainties may be incorporated in future versions.
+
+**Priority:** Medium
+
+---
+
+### Additional calibration models
+
+Future versions may include:
+
+- polynomial calibration
+- spline calibration
+- detector-specific response models
+
+**Priority:** Medium
+
+---
+
+### Automatic calibration
+
+Automatic calibration based on previously identified peaks may eventually be incorporated as a higher-level workflow.
+
+**Priority:** Low
+
+---
+
+### Calibration persistence
+
+Saving and loading calibration objects may be useful for long-term detector characterization workflows.
 
 **Priority:** Low
 
@@ -248,6 +560,7 @@ Future experimental parameters may be incorporated without redesigning the archi
 
 ## Conclusion
 
-No architectural changes are required before continuing the development of NuSpec.
+The calibration module provides a clean and extensible foundation for energy calibration in NuSpec.
 
-The reading module now provides a clean, coherent, and extensible foundation for importing experimental measurements while maintaining a minimal public API. Its architecture cleanly separates file parsing, filename interpretation, and collection management, making it well prepared for future acquisition formats and increasingly rich experimental metadata.
+Its architecture cleanly separates numerical optimization, analytical models, reference data, and calibration results, allowing future calibration methods to be incorporated while maintaining a stable and intuitive public API.
+
