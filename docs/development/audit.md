@@ -12,7 +12,7 @@ The objective is not only to detect implementation issues, but also to guarantee
 |----------|--------|
 | Reading | ✅ Reviewed |
 | Fitting | ✅ Reviewed |
-| Calibration | ⏳ Pending |
+| Calibration | ✅ Pending |
 | Visualization | ✅ Reviewed |
 
 ---
