@@ -556,6 +556,38 @@ Saving and loading calibration objects may be useful for long-term detector char
 
 **Priority:** Low
 
+## Processing
+
+### Status
+
+🟡 In progress
+
+### Implemented
+
+- Created the `processing` module.
+- Defined the public API for spectrum preprocessing.
+- Implemented `subtract_background()` for experimental background subtraction.
+- Background subtraction preserves all experimental metadata.
+- Optional automatic scaling using acquisition live times.
+- Optional user-defined scaling factor.
+- Processing operations return new `Spectrum` objects without modifying the originals.
+
+### Pending
+
+- Uncertainty propagation during subtraction.
+- Spectrum arithmetic utilities.
+- Rebinning routines.
+- Live-time normalization.
+- Dead-time correction.
+- Baseline correction.
+- Additional preprocessing operations.
+- Unit tests.
+- User documentation examples.
+
+### Notes
+
+The processing module currently focuses exclusively on deterministic preprocessing operations. Its first implemented feature is experimental background subtraction, designed to integrate seamlessly with the `Spectrum` data model while preserving metadata and maintaining an immutable workflow.
+
 ---
 
 ## Conclusion
