@@ -12,8 +12,9 @@ The objective is not only to detect implementation issues, but also to guarantee
 |----------|--------|
 | Reading | ✅ Reviewed |
 | Fitting | ✅ Reviewed |
-| Calibration | ✅ Pending |
+| Calibration | ✅ Reviewed |
 | Visualization | ✅ Reviewed |
+| Processing | 🟡 In Progress |
 
 ---
 
@@ -164,13 +165,18 @@ The module is sufficiently modular to support future fitting algorithms and anal
 
 ### Public API
 
-The public interface currently consists of a single function.
+The public interface currently consists of two functions.
 
 ```python
 from nuspec.fitting import fit
+from nuspec.fitting import multifit
 ```
 
-The function returns a `FitResult` object containing every quantity produced during the optimization.
+`fit()` fits a single Gaussian peak with a linear background.
+
+`multifit()` fits multiple Gaussian peaks simultaneously, sharing a common linear background.
+
+Both functions return a `FitResult` object containing every quantity produced during the optimization.
 
 **Status:** ✅ Adopted
 
@@ -197,12 +203,14 @@ Every fit returns a `FitResult`.
 A `FitResult` contains:
 
 - original spectrum
-- fitted peaks
+- fitted peaks (list of `Peak` objects)
 - covariance matrix
 - background parameters
 - statistical uncertainties
 - goodness-of-fit metrics
 - fitted curves
+- individual Gaussian components
+- background component
 
 This representation is independent of the analytical model.
 
@@ -217,6 +225,11 @@ Analytical models contain only mathematical expressions.
 They perform no optimization and store no results.
 
 This separation allows new peak models to be introduced independently of the fitting algorithms.
+
+The module currently provides two models:
+
+- `gaussian_linear_background()` for single peaks
+- `multi_gaussian_linear_background()` for multiple peaks
 
 **Status:** ✅ Adopted
 
@@ -234,44 +247,12 @@ Automatic peak finding is considered a separate problem and is outside the scope
 
 ## Pending Improvements
 
-### Multi-peak fitting
-
-The current implementation fits a single Gaussian peak.
-
-The architecture already supports extending the module to simultaneous multi-peak fitting.
-
-**Priority:** Medium
-
----
-
-### Additional analytical models
-
-Future versions may incorporate:
-
-- Lorentzian peaks
-- Voigt profiles
-- Detector response functions
-- User-defined analytical models
-
-**Priority:** Medium
-
----
-
-### Alternative optimizers
-
-Support for optimization methods beyond `scipy.optimize.curve_fit` may eventually be incorporated.
-
-**Priority:** Low
-
----
-
-### Automatic peak detection
-
-Automatic identification of fitting regions may eventually be added as an independent component.
-
-**Priority:** Low
-
----
+- Improved initial parameter estimation in `multifit()`. *(Medium)*
+- Bounds for physically reasonable parameters. *(Medium)*
+- Automatic sigma estimation from FWHM. *(Medium)*
+- Automatic peak detection. *(Low)*
+- Additional analytical models (Lorentzian, Voigt). *(Low)*
+- Alternative optimizers. *(Low)*
 
 ---
 
@@ -377,47 +358,35 @@ This guarantees visual consistency among spectra, fitting results, and future vi
 
 ---
 
+### Fit Visualization
+
+`fits.plot()` accepts results from both `fit()` and `multifit()` without requiring changes to the calling code.
+
+**Parameters:**
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `result` | `FitResult` | Required | Fitting result to display |
+| `xlim` | `tuple` | `None` | Limits for the x-axis |
+| `ylim` | `tuple` | `None` | Limits for the y-axis |
+| `components` | `bool` | `False` | If `True`, displays individual Gaussian components |
+| `background` | `bool` | `False` | If `True`, displays the linear background |
+
+When `components=True`, each individual Gaussian component is displayed as a separate curve, summed over the background.
+
+When `background=True`, the linear background is reconstructed using stored `b0` and `b1` parameters over the entire visible x-range.
+
+**Status:** ✅ Adopted
+
+---
+
 ## Pending Improvements
 
-### Calibration plots
-
-Dedicated visualization utilities for energy calibration results may be added.
-
-**Priority:** Medium
-
----
-
-### Residual visualization
-
-Future versions may display fitting residuals as part of fit inspection.
-
-**Priority:** Medium
-
----
-
-### Interactive figures
-
-Support for interactive plotting backends may eventually be incorporated.
-
-**Priority:** Low
-
----
-
-### Figure export utilities
-
-Helper functions for exporting publication-quality figures may be added.
-
-**Priority:** Low
-
----
-
-### Additional visualization themes
-
-Alternative plotting themes may complement the default paper style while preserving a consistent API.
-
-**Priority:** Low
-
----
+- Calibration plots. *(Medium)*
+- Residual visualization. *(Medium)*
+- Interactive figures. *(Low)*
+- Figure export utilities. *(Low)*
+- Additional visualization themes. *(Low)*
 
 ---
 
@@ -522,71 +491,90 @@ This design keeps numerical optimization independent from experimental interpret
 
 ## Pending Improvements
 
-### Weighted calibration
-
-Support for weighted least-squares calibration using experimental uncertainties may be incorporated in future versions.
-
-**Priority:** Medium
-
----
-
-### Additional calibration models
-
-Future versions may include:
-
-- polynomial calibration
-- spline calibration
-- detector-specific response models
-
-**Priority:** Medium
+- Weighted calibration. *(Medium)*
+- Additional calibration models (polynomial, spline). *(Medium)*
+- Automatic calibration. *(Low)*
+- Calibration persistence. *(Low)*
 
 ---
 
-### Automatic calibration
+# Processing Module
 
-Automatic calibration based on previously identified peaks may eventually be incorporated as a higher-level workflow.
+**Audit date:** July 2026
 
-**Priority:** Low
+## Overall Assessment
+
+The processing module handles deterministic preprocessing operations on `Spectrum` objects.
+
+Its primary responsibility is to provide operations that transform spectra without modifying the original objects.
+
+The module performs no fitting, calibration, or characterization. It operates exclusively on the numerical data contained in `Spectrum` objects, preserving all experimental metadata throughout the transformation.
 
 ---
 
-### Calibration persistence
+## Decisions
 
-Saving and loading calibration objects may be useful for long-term detector characterization workflows.
+### Public API
 
-**Priority:** Low
+The public interface currently consists of:
 
-## Processing
+```python
+from nuspec.processing import subtract_background
+```
 
-### Status
+`subtract_background()` removes a previously acquired background spectrum from an experimental measurement.
 
-🟡 In progress
+```python
+result = subtract_background(spec, background, scale=1.0)
+```
 
-### Implemented
+If `scale` is not provided, the function scales the background using the ratio of acquisition live times.
 
-- Created the `processing` module.
-- Defined the public API for spectrum preprocessing.
-- Implemented `subtract_background()` for experimental background subtraction.
-- Background subtraction preserves all experimental metadata.
-- Optional automatic scaling using acquisition live times.
-- Optional user-defined scaling factor.
-- Processing operations return new `Spectrum` objects without modifying the originals.
+**Status:** ✅ Adopted
 
-### Pending
+---
 
-- Uncertainty propagation during subtraction.
-- Spectrum arithmetic utilities.
-- Rebinning routines.
-- Live-time normalization.
-- Dead-time correction.
-- Baseline correction.
-- Additional preprocessing operations.
-- Unit tests.
-- User documentation examples.
+### Immutable Transformations
 
-### Notes
+Processing operations never modify the original `Spectrum`.
 
-The processing module currently focuses exclusively on deterministic preprocessing operations. Its first implemented feature is experimental background subtraction, designed to integrate seamlessly with the `Spectrum` data model while preserving metadata and maintaining an immutable workflow.
+Every transformation returns a new `Spectrum` object containing the transformed counts and all original metadata.
+
+**Status:** ✅ Adopted
+
+---
+
+### Metadata Preservation
+
+All experimental metadata from the original spectrum is preserved during processing.
+
+The original filename is retained, and the transformed spectrum contains the same metadata attributes as the source spectrum.
+
+**Status:** ✅ Adopted
+
+---
+
+### Uncertainty Propagation
+
+Uncertainty propagation is not yet implemented.
+
+Current operations assume Poisson statistics for the processed result.
+
+**Status:** 🟡 Pending
+
+---
+
+## Pending Improvements
+
+- Uncertainty propagation during subtraction. *(High)*
+- Spectrum arithmetic utilities (addition, subtraction, scaling). *(Medium)*
+- Rebinning routines. *(Medium)*
+- Live-time normalization. *(Medium)*
+- Dead-time correction. *(Low)*
+- Baseline correction. *(Low)*
+- Unit tests. *(Medium)*
+- User documentation examples. *(Medium)*
+- Additional preprocessing operations. *(Low)*
 
 ---
 
@@ -596,3 +584,4 @@ The calibration module provides a clean and extensible foundation for energy cal
 
 Its architecture cleanly separates numerical optimization, analytical models, reference data, and calibration results, allowing future calibration methods to be incorporated while maintaining a stable and intuitive public API.
 
+The processing module is under active development, with background subtraction already implemented and uncertainty propagation planned as the next priority.

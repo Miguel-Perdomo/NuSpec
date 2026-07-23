@@ -84,7 +84,7 @@ Visualization is therefore completely independent of reading, fitting and calibr
 
 ## Public API
 
-The visualization module exposes four public modules.
+The visualization module exposes the following public functions.
 
 ### Plotting a spectrum
 
@@ -101,8 +101,22 @@ plot(spec)
 ```python
 from nuspec.visualization.fits import plot
 
-plot(result)
+plot(result, components=False, background=False)
 ```
+
+**Parameters:**
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `result` | `FitResult` | Required | Fitting result to display |
+| `xlim` | `tuple` | `None` | Limits for the x-axis. If `None`, uses the full model range |
+| `ylim` | `tuple` | `None` | Limits for the y-axis. If `None`, uses automatic limits |
+| `components` | `bool` | `False` | If `True`, displays individual Gaussian components |
+| `background` | `bool` | `False` | If `True`, displays the linear background |
+
+When `components=True`, each individual Gaussian component is displayed as a separate curve, summed over the background, so that each curve represents the full contribution of that peak to the total fit.
+
+When `background=True`, the linear background is displayed across the entire visible x-range using the stored `b0` and `b1` parameters, rather than only within the fitting interval.
 
 ---
 
@@ -126,6 +140,48 @@ paper_style()
 
 ---
 
+## Fit Visualization Behavior
+
+The `fits.plot()` function accepts results from both `fit()` and `multifit()` without requiring any changes to the calling code.
+
+The function automatically detects whether `result.peaks` contains a single peak or multiple peaks and adjusts the visualization accordingly.
+
+### Single peak
+
+When `result.peaks` contains one peak, the visualization displays:
+
+- The experimental spectrum.
+- The full fitted model.
+- Optionally, the individual Gaussian component.
+- Optionally, the linear background.
+
+### Multiple peaks
+
+When `result.peaks` contains multiple peaks, the visualization displays:
+
+- The experimental spectrum.
+- The full fitted model.
+- Optionally, each individual Gaussian component (when `components=True`).
+- Optionally, the linear background (when `background=True`).
+
+The individual components are generated from the stored `components` attribute of `FitResult`, not recomputed during visualization.
+
+---
+
+## Background Visualization
+
+The background is reconstructed using:
+
+```python
+background = result.b0 + result.b1 * (x_visible - np.mean(result.x_fit))
+```
+
+This reconstruction is performed over the entire visible x-range defined by `xlim`, not only over the fitting interval.
+
+This ensures that the background line extends across the full plot, providing a consistent visual reference.
+
+---
+
 ## Design Philosophy
 
 Visualization is intentionally separated from every numerical component of NuSpec.
@@ -133,6 +189,8 @@ Visualization is intentionally separated from every numerical component of NuSpe
 Plotting functions receive already computed scientific objects and never invoke fitting algorithms, calibration routines or file readers.
 
 This separation guarantees that visualization remains lightweight, reusable and independent of the scientific computations performed by the library.
+
+All model components, including individual Gaussian contributions and the background, are already computed during fitting and stored in `FitResult`. The visualization module never recalculates or estimates any physical quantity.
 
 ---
 
@@ -149,5 +207,8 @@ Possible future extensions include:
 - Figure export utilities.
 - Multi-detector comparison dashboards.
 - Theme customization.
+- Energy scale conversion.
+- Efficiency curve visualization.
+- Resolution curve visualization.
 
 These features can be incorporated without affecting the existing plotting interface.
